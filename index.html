@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+      // "Testo grande" (impostazioni): la pagina si disegna più stretta e il telefono la
+      // ingrandisce tutta insieme, così proporzioni e tocchi restano giusti. Prima di disegnare.
+      var ingrandita = 1;
+      try { if (JSON.parse(localStorage.getItem("pb_testo")) === "grande") ingrandita = 1.12; } catch (e) { /* testo normale */ }
+      if (ingrandita > 1) document.querySelector('meta[name="viewport"]').content =
+        "width=" + Math.round(Math.min(screen.width, screen.height) / ingrandita) + ", initial-scale=" + ingrandita + ", viewport-fit=cover";
+      // iPhone ingrandisce la pagina entrando in un campo con testo sotto i 16px, e da lì
+      // in poi i tocchi cadono fuori posto. Su iOS questo ferma solo lo zoom automatico:
+      // quello con due dita resta. Su Android lo bloccherebbe, quindi lì non si mette.
+      if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        document.querySelector('meta[name="viewport"]').content += ", maximum-scale=" + ingrandita;
+      }
+    </script>
+    <meta name="theme-color" content="#0d0d0d" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="S&C" />
+    <title>S&C</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" href="./icona-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <script type="module" crossorigin src="./assets/index.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Registrazione service worker (sw.js in public/): la versione cache va
+      // incrementata in sw.js a ogni release, altrimenti i client restano sui
+      // bundle vecchi. I bundle hanno nomi fissi (assets/index.js), quindi il SW
+      // li serve network-first: senza hash nel nome, cache-first mostrerebbe per
+      // sempre la versione vecchia allo stesso URL.
+      // Solo in produzione: in dev (localhost) il caching cache-first del SW
+      // congelerebbe i moduli di Vite alla prima versione caricata.
+      const isDev = ["localhost", "127.0.0.1"].includes(location.hostname);
+      if ("serviceWorker" in navigator && !isDev) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").then((reg) => {
+            // Riaprendo l'app installata la navigazione non riparte, quindi il
+            // browser potrebbe non ricontrollare sw.js per un pezzo: lo chiediamo
+            // noi ogni volta che l'app torna in primo piano.
+            var ultimoCheck = 0;
+            var controlla = function () {
+              if (document.visibilityState !== "visible") return;
+              var ora = Date.now();
+              if (ora - ultimoCheck < 60000) return;   // non più di una volta al minuto
+              ultimoCheck = ora;
+              reg.update().catch(function () {});
+            };
+            document.addEventListener("visibilitychange", controlla);
+            controlla();
+          }).catch(() => {});
+        });
+        // C'è una versione nuova. Se l'app è stata appena aperta o ripresa e non si sta
+        // facendo niente si ricarica da sola; altrimenti si chiede. Se quella che gira è
+        // già la nuova (con la rete si scarica subito) non serve dire niente.
+        var prima = !navigator.serviceWorker.controller, ripresa = Date.now(), toccata = false;
+        addEventListener("pointerdown", function () { toccata = true; }, true);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") { ripresa = Date.now(); toccata = false; }
+        });
+        navigator.serviceWorker.addEventListener("message", function (event) {
+          var v = event.data && event.data.type === "SW_UPDATED" && event.data.version;
+          if (!v) return;
+          if (prima) { prima = false; return; }   // prima installazione, non un aggiornamento
+          setTimeout(function () {
+            if (window.__scVersione === v) return;
+            var gia = null;
+            try { gia = sessionStorage.getItem("sc_ricaricata"); } catch (e) { gia = v; }
+            if (gia !== v && !toccata && Date.now() - ripresa < 10000 && window.__scLibera && window.__scLibera()) {
+              try { sessionStorage.setItem("sc_ricaricata", v); location.reload(); return; } catch (e) { /* si chiede */ }
+            }
+            if (document.getElementById("sc-update-banner")) return;
+            var b = document.createElement("div");
+            b.id = "sc-update-banner"; b.setAttribute("role", "status");
+            b.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom,0px));max-width:456px;margin:0 auto;z-index:99999;display:flex;align-items:center;gap:4px;background:#26282D;border-radius:16px;padding:8px 8px 8px 18px;font-family:-apple-system,system-ui,sans-serif;color:#F2F3F5;font-size:15px;box-shadow:0 12px 40px rgba(0,0,0,.6)";
+            b.innerHTML = '<span style="flex:1">C\'è una versione nuova</span>'
+              + '<button onclick="this.parentNode.remove()" style="min-height:44px;padding:0 10px;border:none;background:transparent;color:#A3A9B1;font:inherit">Dopo</button>'
+              + '<button onclick="location.reload()" style="min-height:44px;padding:0 16px;border:none;border-radius:12px;background:' + (window.__scAccento || '#CFEF32') + ';color:#14160A;font:inherit;font-weight:700">Aggiorna</button>';
+            document.body.appendChild(b);
+          }, 300);
+        });
+      }
+    </script>
+  </body>
+</html>
