@@ -15,12 +15,28 @@
       // quello con due dita resta. Su Android lo bloccherebbe, quindi lì non si mette.
       if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
         document.querySelector('meta[name="viewport"]').content += ", maximum-scale=" + ingrandita;
+      } else {
+        // Ricaricando, Chrome rimette l'ingrandimento di prima: da "Grande" a "Normale" la pagina
+        // restava più grande dello schermo. Si blocca su quello giusto e poi si lascia libero.
+        var vista = document.querySelector('meta[name="viewport"]'), libera = vista.content;
+        vista.content = libera + ", minimum-scale=" + ingrandita + ", maximum-scale=" + ingrandita;
+        addEventListener("load", function () { setTimeout(function () { vista.content = libera; }, 1000); });
       }
     </script>
     <meta name="theme-color" content="#0d0d0d" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="S&C" />
+    <script>
+      // Il fondo dei temi con un colore loro (src/lib/tema.js), prima che l'app si carichi: niente lampo scuro
+      try {
+        var fondo = { carta: "#F4F0E7", cobalto: "#070B1A", tramonto: "#1B0E1D", terminale: "#000000" }[JSON.parse(localStorage.getItem("pb_colore"))];
+        if (fondo) {
+          document.documentElement.style.setProperty("--fondo", fondo);
+          document.querySelector('meta[name="theme-color"]').content = fondo;
+        }
+      } catch (e) { /* il solito */ }
+    </script>
     <title>S&C</title>
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" type="image/png" href="./icona-192.png" />
@@ -82,7 +98,7 @@
             b.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom,0px));max-width:456px;margin:0 auto;z-index:99999;display:flex;align-items:center;gap:4px;background:#26282D;border-radius:16px;padding:8px 8px 8px 18px;font-family:-apple-system,system-ui,sans-serif;color:#F2F3F5;font-size:15px;box-shadow:0 12px 40px rgba(0,0,0,.6)";
             b.innerHTML = '<span style="flex:1">C\'è una versione nuova</span>'
               + '<button onclick="this.parentNode.remove()" style="min-height:44px;padding:0 10px;border:none;background:transparent;color:#A3A9B1;font:inherit">Dopo</button>'
-              + '<button onclick="location.reload()" style="min-height:44px;padding:0 16px;border:none;border-radius:12px;background:' + (window.__scAccento || '#CFEF32') + ';color:#14160A;font:inherit;font-weight:700">Aggiorna</button>';
+              + '<button onclick="location.reload()" style="min-height:44px;padding:0 16px;border:none;border-radius:12px;background:' + (window.__scAccento || '#CFEF32') + ';color:' + (window.__scInchiostro || '#14160A') + ';font:inherit;font-weight:700">Aggiorna</button>';
             document.body.appendChild(b);
           }, 300);
         });
